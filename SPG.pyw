@@ -1,27 +1,18 @@
-import tkinter as tk
+import customtkinter as ctk
 import secrets
 import string
-import random
 
-# Check the password for duplicates
-def seek_duplicates(lst):
-    seen = set()
-    for element in lst:
-        if element in seen:
-            return True
-        seen.add(element)
-    return False
+# Characters to exclude from the automatic character pool; these can be added manually if needed.
+EXCLUDED_CHARS = set("01iIO'`")
 
-# Check the password for duplicates, if there is one replace it with given value
-def seek_and_destroy_duplicates(lst, new_value):
-    seen = set()
-    for i, val in enumerate(lst):
-        if val in seen:
-            lst[i] = new_value
-            break
-        else:
-            seen.add(val)
-    return lst
+SAFE_UPPER = "".join(c for c in string.ascii_uppercase if c not in EXCLUDED_CHARS)
+SAFE_LOWER = "".join(c for c in string.ascii_lowercase if c not in EXCLUDED_CHARS)
+SAFE_DIGITS = "".join(c for c in string.digits if c not in EXCLUDED_CHARS)
+SAFE_SPECIALS = "".join(c for c in string.punctuation if c not in EXCLUDED_CHARS)
+SAFE_ALPHABET = SAFE_UPPER + SAFE_LOWER + SAFE_DIGITS + SAFE_SPECIALS
+
+clipboard_timer = None
+
 
 # Count the different character types of the password
 def count_types(lst):
@@ -43,96 +34,131 @@ def count_types(lst):
             'Numbers': numbers,
             'Special characters': specials}
 
+
 # The main function that generates the password
 def generate():
-    # Generate a 20 character password base
-    password_base = list(secrets.choice(string.ascii_letters + string.digits + string.punctuation) for i in range(20))
+    # Generate a 20 character password base from the safe pool
+    password_base = [secrets.choice(SAFE_ALPHABET) for _ in range(20)]
 
-    # Ensure user input is valid and has exactly 2 characters
+    # Ensure user input has at least 2 characters (manual chars bypass EXCLUDED_CHARS)
     user_input = randomChars.get()
     while len(user_input) < 2:
-        user_input += secrets.choice(string.ascii_letters + string.digits)
+        user_input += secrets.choice(SAFE_UPPER + SAFE_LOWER + SAFE_DIGITS)
 
-    # Add user input to password base at random position
-    random_position = secrets.randbelow(len(password_base))
-    password_base[random_position] = user_input[0]
+    # Add both user characters to two distinct random positions
+    pos1, pos2 = secrets.SystemRandom().sample(range(len(password_base)), 2)
+    password_base[pos1] = user_input[0]
+    password_base[pos2] = user_input[1]
 
-    # Check for and replace duplicates
-    password_base = seek_and_destroy_duplicates(password_base, user_input[1])
-
-    while seek_duplicates(password_base):
-        password_base = seek_and_destroy_duplicates(password_base, secrets.choice(
-            string.ascii_letters + string.digits + string.punctuation))
-
-    '''
-    Check the number of uppercase and lowercase letters. 
-    Add the less frequent letter type to the end of the password. 
-    Also include a number and a special character. 
-    Ensure the password is 24 characters long and make necessary adjustments.
-    '''
+    # Balance character types and extend to 24 (occasionally 25) characters
     while len(password_base) < 24:
         amountOfTypes = count_types(password_base)
         if amountOfTypes['Capitalized letters'] < amountOfTypes['Small letters']:
-            additionLetter = secrets.choice(string.ascii_letters).upper()
+            additionLetter = secrets.choice(SAFE_UPPER)
         else:
-            additionLetter = secrets.choice(string.ascii_letters).lower()
+            additionLetter = secrets.choice(SAFE_LOWER)
 
         password_base.append(additionLetter)
 
         if amountOfTypes['Numbers'] < 5:
-            additionNumber = secrets.choice(string.digits)
-            password_base.append(additionNumber)
+            password_base.append(secrets.choice(SAFE_DIGITS))
 
         if amountOfTypes['Special characters'] < 5:
-            additionSpecial = secrets.choice(string.punctuation)
-            password_base.append(additionSpecial)
+            password_base.append(secrets.choice(SAFE_SPECIALS))
 
         if len(password_base) > 24:
             password_base.pop()
 
-    # The list is shuffled.
-    random.shuffle(password_base)
+    # Cryptographically secure shuffle
+    secrets.SystemRandom().shuffle(password_base)
 
     # Convert list to string
     generated_password = ''.join(password_base)
 
-    # Output generated password and character counts
+    # Output generated password (keep widget read-only outside updates)
+    generatedPass.configure(state="normal")
     generatedPass.delete("1.0", "end")
     generatedPass.insert("1.0", generated_password)
+    generatedPass.configure(state="disabled")
 
-# Copy the generated password to clipboard
+
+# Copy the generated password to clipboard and clear after 30 seconds
 def copy():
-    copiedText = generatedPass.get('1.0', "end")
-    copiedText = copiedText[:-1]
+    global clipboard_timer
+    copiedText = generatedPass.get("1.0", "end-1c")
+    if not copiedText:
+        return
+
     root.clipboard_clear()
     root.clipboard_append(copiedText)
+
+    if clipboard_timer is not None:
+        root.after_cancel(clipboard_timer)
+
+    def clear_clipboard():
+        global clipboard_timer
+        try:
+            if root.clipboard_get() == copiedText:
+                root.clipboard_clear()
+        except Exception:
+            pass
+        clipboard_timer = None
+
+    clipboard_timer = root.after(30000, clear_clipboard)
+
+
+# Clear clipboard on exit if it still holds the generated password
+def on_close():
+    global clipboard_timer
+    if clipboard_timer is not None:
+        root.after_cancel(clipboard_timer)
+        clipboard_timer = None
+    try:
+        current_pass = generatedPass.get("1.0", "end-1c")
+        if current_pass and root.clipboard_get() == current_pass:
+            root.clipboard_clear()
+    except Exception:
+        pass
+    root.destroy()
+
+
+def set_icon():
+    try:
+        root.iconbitmap('favicon.ico')
+    except Exception:
+        pass
+
 
 # Console output at startup
 print("Secure Password Generator v. 1.0\n2025 © Data Animal")
 
+# Set default colors
+ctk.set_appearance_mode("dark")
+ctk.set_default_color_theme("dark-blue")
+
 # Set window settings
-root = tk.Tk()
+root = ctk.CTk()
 root.title("Secure Password Generator")
-root.geometry("370x120")
+root.geometry("420x150")
 root.resizable(False, False)
-root.wm_attributes('-toolwindow', 'True')
+root.after(201, set_icon)
+root.protocol("WM_DELETE_WINDOW", on_close)
 
 # Set widgets
-randomLabel = tk.Label(root, text="Enter two random characters to strengthen the password", font=('Arial', 10))
-randomChars = tk.Entry(root)
-passwordLabel = tk.Label(root, text="Password: ", font=('Arial', 10))
-generatedPass = tk.Text(root, width=25, height=1)
-generateBtn = tk.Button(root, text="Generate", command = generate, width=10)
-copyBtn = tk.Button(root, text="Copy", command = copy, width=8)
+randomLabel = ctk.CTkLabel(root, text="Enter two random characters to strengthen the password", font=('Arial', 12))
+randomChars = ctk.CTkEntry(root, placeholder_text="Enter two random chars", width=150)
+passwordLabel = ctk.CTkLabel(root, text="Password: ", font=('Arial', 12))
+generatedPass = ctk.CTkTextbox(root, width=250, height=28, font=("Courier", 13), state="disabled")
+generateBtn = ctk.CTkButton(root, text="Generate", command=generate, width=90)
+copyBtn = ctk.CTkButton(root, text="Copy", command=copy, width=55)
 
 # Place widgets
 randomLabel.pack()
 randomChars.pack()
 generateBtn.pack(pady=10)
 generatedPass.pack()
-passwordLabel.place(x=13, y=85)
-copyBtn.place(x=295, y=84)
+passwordLabel.place(x=12, y=104)
+copyBtn.place(x=348, y=104)
 
-
-if __name__ == '__main__':
+if __name__ == "__main__":
     root.mainloop()
