@@ -35,10 +35,10 @@ Install the dependency:
 pip install customtkinter
 ```
 
-Run the application (replace the filename with your script name):
+Run the application:
 
 ```bash
-python secure_password_generator.py
+SPG.pyw
 ```
 
 *(Optional)* Place a `favicon.ico` file in the working directory to display a custom window icon. If the file is missing, the app skips it cleanly without crashing.
@@ -52,5 +52,5 @@ python secure_password_generator.py
 
 ## Version & Credits
 
-**Secure Password Generator v. 1.0**  
+**Secure Password Generator v. 1.5**  
 2025 © Data Animal
